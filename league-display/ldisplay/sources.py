@@ -9,13 +9,14 @@ Jolpica            - community Ergast successor for Formula 1, no key
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 import time
 from typing import Any
 
 import requests
 
-from .model import Block, Column, Row, Zone
+from .model import Block, Column, LiveMatch, Row, Zone
 
 TIMEOUT = 20
 UA = {"User-Agent": "league-table-display/1.0 (personal e-ink display)"}
@@ -85,7 +86,7 @@ def parse_football(data: dict, zones: list[Zone] | None = None) -> tuple[Block, 
             cells=[str(e["position"]), name, str(e.get("playedGames", 0)),
                    str(e.get("won", 0)), str(e.get("draw", 0)), str(e.get("lost", 0)),
                    f"{gd:+d}" if gd else "0", str(e.get("points", 0))],
-            name=name, pos=e["position"]))
+            name=name, pos=e["position"], extra={"gf": e.get("goalsFor", 0)}))
     season = data.get("season") or {}
     sub = ""
     try:
@@ -207,7 +208,7 @@ def parse_espn_rankings(data: dict) -> tuple[Block, str]:
             cells=[str(cur), name, (r.get("recordSummary") or
                                     (r.get("record") or {}).get("summary", "")), move],
             name=name, pos=cur))
-        label = poll.get("headline") or poll.get("name") or ""
+    label = poll.get("headline") or poll.get("name") or ""
     m = re.search(r"(Week \d+|Preseason|Final)", label)
     sub = m.group(1) if m else "AP Poll"
     return Block(columns=RANK_COLUMNS, rows=rows), sub
@@ -256,3 +257,82 @@ def parse_f1(drivers: dict, constructors: dict) -> tuple[list[Block], str]:
     sub = f"{dl[0].get('season', '')} season  \u00b7  after round {dl[0].get('round', '?')}"
     return [Block(columns=DRIVER_COLUMNS, rows=d_rows, title="Drivers"),
             Block(columns=TEAM_COLUMNS, rows=c_rows, title="Constructors")], sub
+
+
+# --------------------------------------------------------------------------
+# Live football matches (best effort: the free tier's scores are delayed)
+# --------------------------------------------------------------------------
+IN_PLAY = ("IN_PLAY", "PAUSED", "LIVE")
+
+
+def fetch_live_football(code: str, token: str) -> list[str]:
+    if not token:
+        return []
+    today = dt.date.today()
+    data = _get_json(
+        f"https://api.football-data.org/v4/competitions/{code}/matches",
+        headers={"X-Auth-Token": token},
+        params={"dateFrom": (today - dt.timedelta(days=1)).isoformat(),
+                "dateTo": (today + dt.timedelta(days=1)).isoformat()})
+    return parse_live_football(data)
+
+
+def parse_live_football(data: dict) -> list[str]:
+    """Return labels like 'Fulham 1\u20130 Brentford' for matches in play."""
+    out = []
+    for m in data.get("matches", []):
+        if m.get("status") not in IN_PLAY:
+            continue
+        home = (m.get("homeTeam") or {}).get("shortName") or (m.get("homeTeam") or {}).get("name") or "?"
+        away = (m.get("awayTeam") or {}).get("shortName") or (m.get("awayTeam") or {}).get("name") or "?"
+        ft = (m.get("score") or {}).get("fullTime") or {}
+        if ft.get("home") is not None and ft.get("away") is not None:
+            out.append(f"{home} {ft['home']}\u2013{ft['away']} {away}")
+        else:
+            out.append(f"{home} v {away}")
+    return out
+
+
+# --------------------------------------------------------------------------
+# ESPN live football scoreboard (unofficial) - used for live scores
+# --------------------------------------------------------------------------
+ESPN_SOCCER_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/scoreboard"
+
+
+def fetch_espn_live_football(league: str = "eng.1") -> list[LiveMatch]:
+    return parse_espn_live_football(_get_json(ESPN_SOCCER_SCOREBOARD.format(league=league)))
+
+
+def parse_espn_live_football(data: dict) -> list[LiveMatch]:
+    out: list[LiveMatch] = []
+    for ev in data.get("events", []) or []:
+        comps = ev.get("competitions") or []
+        if not comps:
+            continue
+        comp = comps[0]
+        status = comp.get("status") or ev.get("status") or {}
+        stype = status.get("type") or {}
+        if stype.get("state") != "in":               # "pre" = not started, "post" = finished
+            continue
+        home = next((c for c in comp.get("competitors", []) if c.get("homeAway") == "home"), None)
+        away = next((c for c in comp.get("competitors", []) if c.get("homeAway") == "away"), None)
+        if not home or not away:
+            continue
+
+        def score(c: dict) -> int | None:
+            try:
+                return int(c.get("score"))
+            except (TypeError, ValueError):
+                return None
+
+        def names(c: dict) -> tuple:
+            t = c.get("team") or {}
+            return tuple(n for n in (t.get("displayName"), t.get("shortDisplayName"),
+                                     t.get("location")) if n)
+
+        clock = "HT" if stype.get("name") == "STATUS_HALFTIME" else (status.get("displayClock") or "")
+        hn, an = names(home), names(away)
+        sh = (home.get("team") or {}).get("shortDisplayName") or (hn[0] if hn else "?")
+        sa = (away.get("team") or {}).get("shortDisplayName") or (an[0] if an else "?")
+        out.append(LiveMatch(sh, sa, score(home), score(away), clock, hn, an))
+    return out

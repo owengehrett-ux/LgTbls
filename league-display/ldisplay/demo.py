@@ -63,8 +63,21 @@ def demo_page(cfg: dict, now: dt.datetime) -> Page:
             gd = (n // 2 - i) * 2 + rnd.randint(-2, 2)
             rows.append(Row([str(i), nm, str(played), str(w), str(d), str(l),
                              f"{gd:+d}" if gd else "0", str(3 * w + d)], nm, i))
-        return Page(cfg["id"], cfg["title"], "single",
-                    [Block(sources.FOOTBALL_COLUMNS, rows, zones=zones)], sub, stamp)
+        pg = Page(cfg["id"], cfg["title"], "single",
+                  [Block(sources.FOOTBALL_COLUMNS, rows, zones=zones)], sub, stamp)
+        if cfg.get("live"):
+            from . import provisional
+            from .model import LiveMatch
+            lm = [LiveMatch("Fulham", "Brentford", 1, 0, "67'", ("Fulham",), ("Brentford",)),
+                  LiveMatch("Arsenal", "Spurs", 2, 2, "HT", ("Arsenal",), ("Tottenham Hotspur", "Spurs")),
+                  LiveMatch("Everton", "Leeds", 0, 0, "31'", ("Everton",), ("Leeds United",)),
+                  LiveMatch("Man City", "Wolves", 3, 1, "80'", ("Manchester City",), ("Wolverhampton Wanderers",))]
+            res = provisional.apply(pg.blocks[0], lm)
+            if res.applied:
+                pg.blocks = [res.block]
+                pg.subtitle = "Provisional \u00b7 live scores applied"
+            pg.live = [m.label() for m in lm]
+        return pg
 
     if k == "espn_divisions":
         blocks = []

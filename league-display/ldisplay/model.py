@@ -17,6 +17,7 @@ class Row:
     cells: list[str]
     name: str = ""                # used to match favourite teams
     pos: int | None = None        # 1-based position, used for zone bars
+    extra: dict = field(default_factory=dict)   # e.g. goals scored, for tie-breaks
 
 
 @dataclass
@@ -44,3 +45,21 @@ class Page:
     blocks: list[Block]
     subtitle: str = ""
     updated: str = ""             # human readable timestamp for the footer
+    live: list[str] = field(default_factory=list)   # e.g. "Fulham 1\u20130 Brentford"
+
+
+@dataclass
+class LiveMatch:
+    """A match currently in play, as reported by a live-score feed."""
+    home: str
+    away: str
+    hs: int | None
+    as_: int | None
+    clock: str = ""
+    home_names: tuple = ()        # alternative spellings used for matching
+    away_names: tuple = ()
+
+    def label(self) -> str:
+        score = f"{self.hs}\u2013{self.as_}" if self.hs is not None and self.as_ is not None else "v"
+        base = f"{self.home} {score} {self.away}"
+        return f"{base} {self.clock}".strip()

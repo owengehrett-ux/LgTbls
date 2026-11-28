@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 import config
-from . import sources
+from . import provisional, sources
 from .model import Block, Page, Zone
 from .render import render_page, save_png
 
@@ -35,7 +35,34 @@ def build_page(cfg: dict, now: dt.datetime) -> Page:
     if kind == "football":
         block, sub = sources.fetch_football(cfg["code"], os.environ.get("FOOTBALL_DATA_TOKEN", ""))
         block.zones = zones
-        return Page(cfg["id"], cfg["title"], "single", [block], sub, stamp)
+        page = Page(cfg["id"], cfg["title"], "single", [block], sub, stamp)
+        favs = [f.lower() for f in config.FAVOURITES.get(cfg["id"], [])]
+
+        def favourites_first(labels):
+            return sorted(labels, key=lambda lbl: not any(f in lbl.lower() for f in favs))
+
+        espn_live = []
+        if cfg.get("espn_league"):
+            try:
+                espn_live = sources.fetch_espn_live_football(cfg["espn_league"])
+            except Exception as exc:                  # live data is a bonus, never fatal
+                print(f"warn   ESPN live feed for {cfg['id']}: {exc}", file=sys.stderr)
+        if espn_live:
+            page.live = favourites_first([m.label() for m in espn_live])
+            if cfg.get("provisional"):
+                res = provisional.apply(block, espn_live)
+                for note in res.notes:
+                    print(f"warn   {cfg['id']}: {note}", file=sys.stderr)
+                if res.applied:
+                    page.blocks = [res.block]
+                    page.subtitle = "Provisional \u00b7 live scores applied"
+        elif cfg.get("live"):                         # fallback: football-data.org (delayed)
+            try:
+                live = sources.fetch_live_football(cfg["code"], os.environ.get("FOOTBALL_DATA_TOKEN", ""))
+                page.live = favourites_first(live)
+            except Exception as exc:
+                print(f"warn   live matches for {cfg['id']}: {exc}", file=sys.stderr)
+        return page
     if kind == "espn_divisions":
         blocks, sub = sources.fetch_espn_divisions(cfg["sport"])
         return Page(cfg["id"], cfg["title"], "grid", blocks, sub, stamp)
@@ -87,6 +114,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--all-seasons", action="store_true")
     ap.add_argument("--only", nargs="*", help="page ids to build")
     ap.add_argument("--png-bits", type=int, choices=(4, 8), default=8)
+    ap.add_argument("--carry-over", action="store_true",
+                    help="with --only: copy the other pages' last published images "
+                         "from PAGES_BASE_URL so the site stays complete")
     args = ap.parse_args(argv)
 
     now = dt.datetime.now(ZoneInfo(config.TIMEZONE))
@@ -123,6 +153,22 @@ def main(argv: list[str] | None = None) -> int:
         manifest.append({"id": cfg["id"], "title": cfg["title"], "image": f"{cfg['id']}.png",
                          "stale": False})
         print(f"ok     {cfg['id']} -> {out / (cfg['id'] + '.png')}")
+
+    if args.carry_over and args.only and not args.dry_run:
+        if not os.environ.get("PAGES_BASE_URL"):
+            print("FAILED --carry-over needs PAGES_BASE_URL", file=sys.stderr)
+            return 1
+        for cfg in config.PAGES:
+            if cfg["id"] in args.only:
+                continue
+            if not (args.all_seasons or args.demo) and not in_season(cfg, now):
+                continue
+            if keep_previous(cfg["id"], out):
+                manifest.append({"id": cfg["id"], "title": cfg["title"],
+                                 "image": f"{cfg['id']}.png", "stale": False, "carried": True})
+                print(f"carry  {cfg['id']} (unchanged)")
+            else:
+                print(f"warn   could not carry over {cfg['id']}", file=sys.stderr)
 
     if not args.dry_run:
         (out / "index.json").write_text(json.dumps(

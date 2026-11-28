@@ -137,6 +137,21 @@ def _cells(content: tuple[float, float, float, float], cols: int, rows: int,
     return out
 
 
+def _draw_live(d: ImageDraw.ImageDraw, items: list[str], x0: float, x1: float, cy: float) -> None:
+    """Black LIVE pill followed by as many in-play matches as fit on one line."""
+    d.rounded_rectangle((x0, cy - 20, x0 + 104, cy + 20), radius=20, fill=BLACK)
+    d.text((x0 + 52, cy), "LIVE", font=font("Bold", 26), fill=WHITE, anchor="mm")
+    f = font("SemiBold", 32)
+    avail = x1 - (x0 + 104 + 24)
+    text = ""
+    for k in range(len(items), 0, -1):
+        more = f"  \u00b7  +{len(items) - k} more" if k < len(items) else ""
+        text = "  \u00b7  ".join(items[:k]) + more
+        if f.getlength(text) <= avail:
+            break
+    d.text((x0 + 104 + 24, cy), fit(text, f, avail), font=f, fill=BLACK, anchor="lm")
+
+
 def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None) -> Image.Image:
     W, H = size
     landscape = W > H
@@ -155,6 +170,9 @@ def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None
     # Footer: zone legend (left) + timestamp (right)
     foot_h = 64
     fy = H - MARGIN - foot_h / 2 + 10
+    live_h = 60 if page.live else 0
+    if page.live:
+        _draw_live(d, page.live, MARGIN, W - MARGIN, fy - 62)
     zones = page.blocks[0].zones if page.blocks else []
     lx = MARGIN
     f_leg = font("Regular", 28)
@@ -165,7 +183,7 @@ def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None
     if page.updated:
         d.text((W - MARGIN, fy), f"Updated {page.updated}", font=f_leg, fill=MID, anchor="rm")
 
-    content = (MARGIN, head_bottom + 34, W - MARGIN, H - MARGIN - foot_h)
+    content = (MARGIN, head_bottom + 34, W - MARGIN, H - MARGIN - foot_h - live_h)
 
     if page.layout == "single":
         block = page.blocks[0]
