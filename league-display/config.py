@@ -13,12 +13,12 @@ TIMEZONE = "Europe/London"
 # Teams to highlight (inverted row). Case-insensitive substring match against the
 # team name as displayed. Keys are page ids below. Example: {"premier-league": ["Arsenal"]}
 FAVOURITES: dict[str, list[str]] = {
-    "premier-league": [],
+    "premier-league": ["Fulham", "Arsenal", "Liverpool"],
     "championship": [],
-    "champions-league": [],
-    "nba": [],
-    "mlb": [],
-    "college-basketball": [],
+    "champions-league": ["Arsenal", "Liverpool"],
+    "nba": ["Spurs"],
+    "mlb": ["Mariners"],
+    "college-basketball": ["Duke"],
 }
 
 # Months (1-12) in which each page is shown. None = always. Pages outside their
