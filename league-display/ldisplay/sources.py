@@ -9,6 +9,7 @@ Jolpica            - community Ergast successor for Formula 1, no key
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 
@@ -206,7 +207,9 @@ def parse_espn_rankings(data: dict) -> tuple[Block, str]:
             cells=[str(cur), name, (r.get("recordSummary") or
                                     (r.get("record") or {}).get("summary", "")), move],
             name=name, pos=cur))
-    sub = poll.get("headline") or poll.get("name") or "AP Top 25"
+        label = poll.get("headline") or poll.get("name") or ""
+    m = re.search(r"(Week \d+|Preseason|Final)", label)
+    sub = m.group(1) if m else "AP Poll"
     return Block(columns=RANK_COLUMNS, rows=rows), sub
 
 
