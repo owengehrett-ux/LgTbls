@@ -1,0 +1,221 @@
+"""Render a Page to a 16-grey PNG sized for the e-ink panel."""
+from __future__ import annotations
+
+import math
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from .model import Block, Page
+
+FONT_DIR = Path(__file__).resolve().parent.parent / "fonts"
+BLACK, DARK, MID, LIGHT, WHITE = 0, 60, 120, 205, 255
+MARGIN = 56
+GUTTER_X, GUTTER_Y = 56, 40
+
+
+@lru_cache(maxsize=64)
+def font(weight: str, size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(str(FONT_DIR / f"Inter-{weight}.otf"), size)
+
+
+def fit(text: str, f: ImageFont.FreeTypeFont, max_w: float) -> str:
+    if f.getlength(text) <= max_w:
+        return text
+    while text and f.getlength(text + "\u2026") > max_w:
+        text = text[:-1]
+    return text.rstrip() + "\u2026"
+
+
+def _is_fav(name: str, favs: list[str]) -> bool:
+    n = name.lower()
+    return any(f.lower() in n for f in favs)
+
+
+def draw_block(d: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
+               block: Block, favs: list[str], max_font: int = 60,
+               row_h: float | None = None) -> None:
+    x0, y0, x1, y1 = box
+    y = y0
+    if block.title:
+        d.text((x0, y), block.title, font=font("SemiBold", 42), fill=BLACK, anchor="la")
+        y += 42 + 16
+        d.rectangle((x0, y, x1, y + 3), fill=BLACK)
+        y += 14
+
+    n = len(block.rows)
+    head_k = 0.85
+    if row_h is None:
+        row_h = (y1 - y) / (n + head_k)
+    fs = int(min(row_h * 0.56, max_font))
+
+    zone_w = 16 if block.zones else 0
+    ix0 = x0 + (zone_w + 12 if zone_w else 0)
+    avail = x1 - ix0
+
+    def fonts_at(size):
+        return (font("Regular", size), font("SemiBold", size), font("Bold", size),
+                font("Regular", max(14, int(size * 0.62))))
+
+    def needs_at(size):
+        f_reg, f_semi, f_bold, f_head = fonts_at(size)
+        pad = size * 0.35
+        out = []
+        for ci, c in enumerate(block.columns):
+            f = f_bold if c.bold else (f_semi if c.align == "left" else f_reg)
+            w = max([f.getlength(r.cells[ci]) for r in block.rows] + [f_head.getlength(c.header)])
+            out.append(w + pad * 2)
+        return out
+
+    # shrink the font until every column's widest text fits without truncation
+    while fs > 14 and sum(needs_at(fs)) > avail:
+        fs -= 1
+    f_reg, f_semi, f_bold, f_head = fonts_at(fs)
+    pad = fs * 0.35
+    needs = needs_at(fs)
+    spare = max(0.0, avail - sum(needs))
+    total_w = sum(c.weight for c in block.columns)
+    edges, cx = [], ix0
+    for c, nd in zip(block.columns, needs):
+        w = nd + spare * c.weight / total_w
+        edges.append((cx, cx + w))
+        cx += w
+
+    # header row
+    head_cy = y + row_h * head_k / 2
+    for c, (a, b) in zip(block.columns, edges):
+        if c.align == "left":
+            d.text((a + pad, head_cy), c.header, font=f_head, fill=MID, anchor="lm")
+        else:
+            d.text((b - pad, head_cy), c.header, font=f_head, fill=MID, anchor="rm")
+    top0 = y + row_h * head_k
+    d.line((x0, top0, x1, top0), fill=DARK, width=2)
+
+    for i, row in enumerate(block.rows):
+        top = top0 + i * row_h
+        cy = top + row_h / 2
+        fav = _is_fav(row.name, favs)
+        if fav:
+            d.rectangle((x0, top + 1, x1, top + row_h - 1), fill=BLACK)
+        for z in block.zones:
+            if row.pos is not None and z.start <= row.pos <= z.end:
+                d.rectangle((x0, top + 3, x0 + zone_w - 4, top + row_h - 3), fill=z.shade)
+        ink = WHITE if fav else BLACK
+        for c, (a, b), text in zip(block.columns, edges, row.cells):
+            f = f_bold if c.bold else (f_semi if c.align == "left" else f_reg)
+            if c.align == "left":
+                d.text((a + pad, cy), fit(text, f, (b - a) - pad * 1.5), font=f,
+                       fill=ink, anchor="lm")
+            else:
+                d.text((b - pad, cy), fit(text, f, (b - a) - pad), font=f,
+                       fill=ink, anchor="rm")
+        if not fav and i < n - 1:
+            d.line((ix0, top + row_h, x1, top + row_h), fill=LIGHT, width=1)
+
+
+def _split_halves(block: Block) -> list[Block]:
+    half = math.ceil(len(block.rows) / 2)
+    return [Block(block.columns, block.rows[:half], block.title, block.zones),
+            Block(block.columns, block.rows[half:], block.title, block.zones)]
+
+
+def _cells(content: tuple[float, float, float, float], cols: int, rows: int,
+           heights: list[float] | None = None) -> list[tuple[float, float, float, float]]:
+    """Cell boxes in row-major order. `heights` optionally weights the row heights."""
+    x0, y0, x1, y1 = content
+    cw = (x1 - x0 - GUTTER_X * (cols - 1)) / cols
+    weights = heights or [1.0] * rows
+    avail = y1 - y0 - GUTTER_Y * (rows - 1)
+    out, y = [], y0
+    for r in range(rows):
+        h = avail * weights[r] / sum(weights)
+        for c in range(cols):
+            x = x0 + c * (cw + GUTTER_X)
+            out.append((x, y, x + cw, y + h))
+        y += h + GUTTER_Y
+    return out
+
+
+def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None) -> Image.Image:
+    W, H = size
+    landscape = W > H
+    favs = favs or []
+    img = Image.new("L", size, WHITE)
+    d = ImageDraw.Draw(img)
+
+    # Header
+    d.text((MARGIN, MARGIN - 6), page.title, font=font("Bold", 78), fill=BLACK, anchor="la")
+    if page.subtitle:
+        d.text((W - MARGIN, MARGIN + 52), page.subtitle, font=font("Regular", 32),
+               fill=MID, anchor="rm")
+    head_bottom = MARGIN + 96
+    d.rectangle((MARGIN, head_bottom, W - MARGIN, head_bottom + 6), fill=BLACK)
+
+    # Footer: zone legend (left) + timestamp (right)
+    foot_h = 64
+    fy = H - MARGIN - foot_h / 2 + 10
+    zones = page.blocks[0].zones if page.blocks else []
+    lx = MARGIN
+    f_leg = font("Regular", 28)
+    for z in zones:
+        d.rectangle((lx, fy - 12, lx + 24, fy + 12), fill=z.shade)
+        d.text((lx + 36, fy), z.label, font=f_leg, fill=DARK, anchor="lm")
+        lx += 36 + f_leg.getlength(z.label) + 44
+    if page.updated:
+        d.text((W - MARGIN, fy), f"Updated {page.updated}", font=f_leg, fill=MID, anchor="rm")
+
+    content = (MARGIN, head_bottom + 34, W - MARGIN, H - MARGIN - foot_h)
+
+    if page.layout == "single":
+        block = page.blocks[0]
+        if landscape and len(block.rows) > 12:
+            blocks = _split_halves(block)
+            for b, box in zip(blocks, _cells(content, 2, 1)):
+                draw_block(d, box, b, favs, max_font=56)
+        else:
+            draw_block(d, content, block, favs, max_font=64)
+
+    elif page.layout == "pair":
+        # side by side, same row height so the two tables look consistent
+        boxes = _cells(content, len(page.blocks), 1)
+        title_h = 72 if page.blocks[0].title else 0
+        most = max(len(b.rows) for b in page.blocks)
+        rh = (boxes[0][3] - boxes[0][1] - title_h) / (most + 0.85)
+        for b, box in zip(page.blocks, boxes):
+            draw_block(d, box, b, favs, max_font=60, row_h=rh)
+
+    elif page.layout == "grid":
+        n = len(page.blocks)
+        if landscape:                       # 3 across, first row = first conference
+            cols = 3
+            rows = math.ceil(n / cols)
+            boxes = _cells(content, cols, rows)
+            order = list(range(n))
+        else:                               # 2 across, first half down the left column
+            cols = 2
+            rows = math.ceil(n / cols)
+            boxes = _cells(content, cols, rows)
+            order = [(i % rows) * cols + i // rows for i in range(n)]
+        for b, idx in zip(page.blocks, order):
+            draw_block(d, boxes[idx], b, favs, max_font=46)
+
+    else:
+        raise ValueError(f"unknown layout {page.layout}")
+    return img
+
+
+def quantise_16(img: Image.Image) -> Image.Image:
+    """Snap every pixel to one of the panel's 16 grey levels (multiples of 17)."""
+    return img.point([round(v / 17) * 17 for v in range(256)])
+
+
+def save_png(img: Image.Image, path: Path, bits: int = 8) -> None:
+    q = quantise_16(img)
+    if bits == 4:
+        p = Image.new("P", q.size)
+        p.putpalette([g * 17 for g in range(16) for _ in range(3)])
+        p.frombytes(bytes(v // 17 for v in q.tobytes()))
+        p.save(path, bits=4, optimize=True)
+    else:
+        q.save(path, optimize=True)

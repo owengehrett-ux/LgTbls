@@ -1,0 +1,62 @@
+"""Edit this file to change what the display shows. No other file needs touching.
+
+TRMNL X native panel is 1872x1404 (landscape). Set ORIENTATION to "portrait" to
+render 1404x1872 instead (better for 20-24 row football tables). Use whichever
+matches how the frame will actually sit.
+"""
+
+ORIENTATION = "portrait"          # "portrait" or "landscape"
+NATIVE_SIZE = (1872, 1404)        # (long edge, short edge) of the panel
+
+TIMEZONE = "Europe/London"
+
+# Teams to highlight (inverted row). Case-insensitive substring match against the
+# team name as displayed. Keys are page ids below. Example: {"premier-league": ["Arsenal"]}
+FAVOURITES: dict[str, list[str]] = {
+    "premier-league": [],
+    "championship": [],
+    "champions-league": [],
+    "nba": [],
+    "mlb": [],
+    "college-basketball": [],
+}
+
+# Months (1-12) in which each page is shown. None = always. Pages outside their
+# season are skipped automatically; run the builder with --all-seasons to force.
+FOOTBALL_MONTHS = (8, 9, 10, 11, 12, 1, 2, 3, 4, 5)
+
+PAGES = [
+    dict(
+        id="premier-league", kind="football", code="PL", title="Premier League",
+        months=FOOTBALL_MONTHS,
+        # (start, end, label, shade). Edit if the number of European places changes
+        # (e.g. add a 5th Champions League place).
+        zones=[(1, 4, "Champions League", 0), (18, 20, "Relegation", 150)],
+    ),
+    dict(
+        id="championship", kind="football", code="ELC", title="Championship",
+        months=FOOTBALL_MONTHS,
+        zones=[(1, 2, "Promotion", 0), (3, 6, "Play-offs", 110), (22, 24, "Relegation", 170)],
+    ),
+    dict(
+        id="champions-league", kind="football", code="CL", title="Champions League",
+        months=(9, 10, 11, 12, 1, 2, 3, 4, 5),
+        zones=[(1, 8, "Last 16", 0), (9, 24, "Knockout play-off", 130)],
+    ),
+    dict(
+        id="nba", kind="espn_divisions", sport="basketball/nba", title="NBA",
+        months=(10, 11, 12, 1, 2, 3, 4, 5, 6),
+    ),
+    dict(
+        id="college-basketball", kind="espn_rankings", sport="basketball/mens-college-basketball",
+        title="College Basketball Top 25", months=(11, 12, 1, 2, 3),
+    ),
+    dict(
+        id="f1", kind="f1", title="Formula 1",
+        months=(3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
+    ),
+    dict(
+        id="mlb", kind="espn_divisions", sport="baseball/mlb", title="MLB",
+        months=(3, 4, 5, 6, 7, 8, 9, 10),
+    ),
+]
