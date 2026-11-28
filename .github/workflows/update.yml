@@ -4,7 +4,12 @@ on:
   schedule:
     - cron: "15 */3 * * *"                 # all pages, every 3 hours
     - cron: "3,13,23,33,43,53 11-22 * * *" # Premier League only, every ~10 min in match hours (UTC)
-  workflow_dispatch:                       # manual run = all pages
+  workflow_dispatch:
+    inputs:
+      premier_league_only:
+        description: "Rebuild only the Premier League"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,8 +42,9 @@ jobs:
           FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
           PAGES_BASE_URL: ${{ vars.PAGES_BASE_URL }}
           SCHEDULE: ${{ github.event.schedule }}
+          PL_ONLY: ${{ inputs.premier_league_only }}
         run: |
-          if [ "$SCHEDULE" = "3,13,23,33,43,53 11-22 * * *" ]; then
+          if [ "$SCHEDULE" = "3,13,23,33,43,53 11-22 * * *" ] || [ "$PL_ONLY" = "true" ]; then
             python -m ldisplay.build --out site --only premier-league --carry-over
           else
             python -m ldisplay.build --out site
