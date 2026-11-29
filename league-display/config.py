@@ -25,9 +25,29 @@ FAVOURITES: dict[str, list[str]] = {
 # season are skipped automatically; run the builder with --all-seasons to force.
 FOOTBALL_MONTHS = (8, 9, 10, 11, 12, 1, 2, 3, 4, 5)
 
+# --- "Your teams" pages -----------------------------------------------------
+# Football teams to follow. Names are matched against ESPN's team names, e.g.
+# "Man City", "Spurs", "Fulham". Add or remove names freely.
+FOOTBALL_TEAMS = ["Fulham", "Arsenal", "Liverpool"]
+# (ESPN competition code, tag shown on the page). Cups and Europe included.
+# If you add a Championship club, add ("eng.2", "EFL") as well.
+FOOTBALL_COMPETITIONS = [
+    ("eng.1", "PL"), ("eng.fa", "FA Cup"), ("eng.league_cup", "EFL Cup"),
+    ("uefa.champions", "UCL"), ("uefa.europa", "UEL"), ("uefa.europa.conf", "UECL"),
+]
+# US teams: ESPN sport path + team name (found automatically).
+US_TEAMS = [
+    dict(name="San Antonio Spurs", sport="basketball/nba", label="NBA"),
+    dict(name="Duke Blue Devils", sport="basketball/mens-college-basketball", label="NCAAM"),
+    dict(name="Seattle Mariners", sport="baseball/mlb", label="MLB"),
+]
+RECENT_MATCHES = 3
+UPCOMING_MATCHES = 3
+
 PAGES = [
     dict(
-        id="premier-league", kind="football", code="PL", title="Premier League",
+        id="premier-league", kind="football", code="PL", title="Premier League", live=True,
+        espn_league="eng.1", provisional=True,
         months=FOOTBALL_MONTHS,
         # (start, end, label, shade). Edit if the number of European places changes
         # (e.g. add a 5th Champions League place).
@@ -59,4 +79,8 @@ PAGES = [
         id="mlb", kind="espn_divisions", sport="baseball/mlb", title="MLB",
         months=(3, 4, 5, 6, 7, 8, 9, 10),
     ),
+    # --- results & fixtures pages (always shown) ---
+    dict(id="my-football", kind="fixtures_football", title="Your Football Teams"),
+    dict(id="my-us-teams", kind="fixtures_espn", title="Your US Teams"),
+    dict(id="f1-calendar", kind="f1_calendar", title="F1 Results & Calendar"),
 ]
