@@ -128,3 +128,16 @@ def apply(block: Block, matches: list[LiveMatch]) -> Result:
     cols = block.columns[:2] + [Column("", 0.10)] + block.columns[2:]
     res.block = Block(columns=cols, rows=new_rows, title=block.title, zones=block.zones)
     return res
+
+
+def mark_playing(block: Block, matches: list[LiveMatch]) -> int:
+    """Put a dot after the teams that are in a live match. Numbers are NOT changed: the
+    official feed already counts matches in play, so adding them again would double-count."""
+    n = 0
+    for m in matches:
+        for names in ((m.home, *m.home_names), (m.away, *m.away_names)):
+            i = find_row(names, block.rows)
+            if i is not None and not block.rows[i].cells[1].endswith("\u25cf"):
+                block.rows[i].cells[1] += " \u25cf"
+                n += 1
+    return n

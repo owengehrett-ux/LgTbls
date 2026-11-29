@@ -49,6 +49,8 @@ def build_page(cfg: dict, now: dt.datetime) -> Page:
                 print(f"warn   ESPN live feed for {cfg['id']}: {exc}", file=sys.stderr)
         if espn_live:
             page.live = favourites_first([m.label() for m in espn_live])
+            if cfg.get("mark_live"):
+                provisional.mark_playing(block, espn_live)
             if cfg.get("provisional"):
                 res = provisional.apply(block, espn_live)
                 for note in res.notes:
