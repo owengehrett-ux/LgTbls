@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import random
 from functools import lru_cache
 from pathlib import Path
 
@@ -13,9 +14,31 @@ FONT_DIR = Path(__file__).resolve().parent.parent / "fonts"
 BLACK, DARK, MID, LIGHT, WHITE = 0, 60, 120, 205, 255
 MARGIN = 56
 GUTTER_X, GUTTER_Y = 56, 40
+AV_W, AV_H = 132, 165                      # side-mode avatar size
+AV_DIR = Path(__file__).resolve().parent / "assets" / "avatars"
 
 
 @lru_cache(maxsize=64)
+def load_avatar(name: str, w: int, h: int) -> Image.Image:
+    return Image.open(AV_DIR / f"{name}.png").convert("LA").resize((w, h), Image.LANCZOS)
+
+
+def place_avatars(cands: list[dict], n: int, seed: str) -> list[dict]:
+    """Choose up to n candidate rows at random (repeatable for a given seed). Avatars in the
+    same table must not overlap vertically."""
+    rng = random.Random(seed)
+    pool = list(cands)
+    rng.shuffle(pool)
+    chosen: list[dict] = []
+    for c in pool:
+        if all(k["blk"] != c["blk"] or abs(k["cy"] - c["cy"]) >= max(k["h"], c["h"]) * 0.95
+               for k in chosen):
+            chosen.append(c)
+            if len(chosen) == n:
+                break
+    return chosen
+
+
 def font(weight: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(FONT_DIR / f"Inter-{weight}.otf"), size)
 
@@ -49,7 +72,8 @@ def column_needs(block: Block, size: int) -> list[float]:
 
 def draw_block(d: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
                block: Block, favs: list[str], max_font: int = 60,
-               row_h: float | None = None, col_floor: list[float] | None = None) -> None:
+               row_h: float | None = None, col_floor: list[float] | None = None,
+               marks: list | None = None) -> None:
     x0, y0, x1, y1 = box
     y = y0
     if block.title:
@@ -113,6 +137,15 @@ def draw_block(d: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
     for i, row in enumerate(block.rows):
         top = top0 + i * row_h
         cy = top + row_h / 2
+        if marks is not None:
+            name_end = x0
+            for c, (ea, eb), text in zip(block.columns, edges, row.cells):
+                if c.align == "left":
+                    name_end = ea + pad + f_semi.getlength(text)
+                    break
+            marks.append({"cy": cy, "blk": (x0, y0), "x0": x0, "rh": row_h,
+                          "name_end": name_end, "right": edges[-1][0], "fav": _is_fav(row.name, favs),
+                          "tail": [(ea, c.align) for c, (ea, eb) in zip(block.columns[-4:], edges[-4:])]})
         fav = _is_fav(row.name, favs)
         if fav:
             d.rectangle((x0, top + 1, x1, top + row_h - 1), fill=BLACK)
@@ -172,7 +205,9 @@ def _draw_live(d: ImageDraw.ImageDraw, items: list[str], x0: float, x1: float, c
     d.text((x0 + 104 + 24, cy), fit(text, f, avail), font=f, fill=BLACK, anchor="lm")
 
 
-def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None) -> Image.Image:
+def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None,
+                avatars: list[str] | None = None, seed: str = "",
+                avatar_mode: str = "middle") -> Image.Image:
     W, H = size
     landscape = W > H
     favs = favs or []
@@ -203,16 +238,18 @@ def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None
     if page.updated:
         d.text((W - MARGIN, fy), f"Updated {page.updated}", font=f_leg, fill=MID, anchor="rm")
 
-    content = (MARGIN, head_bottom + 34, W - MARGIN, H - MARGIN - foot_h - live_h)
+    shift = AV_W + 14 if avatars and avatar_mode == "side" else 0
+    content = (MARGIN + shift, head_bottom + 34, W - MARGIN, H - MARGIN - foot_h - live_h)
+    marks: list[dict] = []
 
     if page.layout == "single":
         block = page.blocks[0]
         if landscape and len(block.rows) > 12:
             blocks = _split_halves(block)
             for b, box in zip(blocks, _cells(content, 2, 1)):
-                draw_block(d, box, b, favs, max_font=56)
+                draw_block(d, box, b, favs, max_font=56, marks=marks)
         else:
-            draw_block(d, content, block, favs, max_font=64)
+            draw_block(d, content, block, favs, max_font=64, marks=marks)
 
     elif page.layout == "pair":
         # side by side, same row height so the two tables look consistent
@@ -221,7 +258,7 @@ def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None
         most = max(len(b.rows) for b in page.blocks)
         rh = (boxes[0][3] - boxes[0][1] - title_h) / (most + 0.85)
         for b, box in zip(page.blocks, boxes):
-            draw_block(d, box, b, favs, max_font=60, row_h=rh)
+            draw_block(d, box, b, favs, max_font=60, row_h=rh, marks=marks)
 
     elif page.layout == "grid":
         n = len(page.blocks)
@@ -236,7 +273,7 @@ def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None
             boxes = _cells(content, cols, rows)
             order = [(i % rows) * cols + i // rows for i in range(n)]
         for b, idx in zip(page.blocks, order):
-            draw_block(d, boxes[idx], b, favs, max_font=46)
+            draw_block(d, boxes[idx], b, favs, max_font=46, marks=marks)
 
     elif page.layout == "stack":
         # several small tables sharing one common row height so the text size is consistent
@@ -266,6 +303,51 @@ def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None
 
     else:
         raise ValueError(f"unknown layout {page.layout}")
+
+    if avatars:
+        cands = []
+        if avatar_mode == "side":                     # strip down the left edge
+            for m in marks:
+                if abs(m["x0"] - content[0]) < 1 and head_bottom < m["cy"] - AV_H * 0.42 \
+                        and m["cy"] + AV_H * 0.58 < content[3] + 10:
+                    cands.append({**m, "h": AV_H, "w": AV_W, "left": MARGIN - 6})
+        else:                                         # on the row, just left of the last column
+            for m in marks:
+                rh = m["rh"]
+                nrows = max(3, round(190 / rh))        # card covers whole rows: no half-cut digits
+                card_h = nrows * rh
+                top = m["cy"] - rh / 2 - ((nrows - 1) // 2) * rh
+                if top < head_bottom + 14 or top + card_h > content[3] + 10:
+                    continue
+                inside = [k for k in marks if k["blk"] == m["blk"] and top <= k["cy"] <= top + card_h]
+                if len(inside) != nrows or any(k["fav"] for k in inside):   # past the last row / hides a favourite
+                    continue
+                ah = int(card_h - 10)
+                aw = int(ah * 0.8)
+                right, tail = m["right"], m["tail"][:-1]
+                left, cover = right - aw - 8, aw + 8   # default: float over the blank gap
+                for k in (3, 2, 1):                    # prefer snapping to whole number columns
+                    if len(tail) >= k and all(al == "right" for _, al in tail[-k:]) \
+                            and right - tail[-k][0] >= aw + 12:
+                        left, cover = tail[-k][0], right - tail[-k][0]
+                        break
+                if max(k["name_end"] for k in inside) + 12 > left:   # would cover a team name
+                    continue
+                cands.append({**m, "h": card_h, "w": cover, "aw": aw, "ah": ah, "left": left,
+                              "top": top})
+        order = list(avatars)
+        random.Random(seed + "/who").shuffle(order)
+        for name, c in zip(order, place_avatars(cands, len(avatars), seed)):
+            aw, ah = c.get("aw", c["w"]), c.get("ah", c["h"])
+            av = load_avatar(name, aw, ah)
+            left = int(c["left"])
+            top = int(c["top"]) if "top" in c else int(c["cy"] - c["h"] * 0.42)
+            if avatar_mode == "side":
+                d.line((left + c["w"] - 8, c["cy"], content[0] - 4, c["cy"]), fill=MID, width=3)
+            else:                                     # a white "sticker" so the numbers behind don't show through
+                d.rectangle((left, top + 1, left + c["w"], top + c["h"] - 1), fill=WHITE)   # blank patch, no border
+            img.paste(av.getchannel(0), (left + int((c["w"] - aw) / 2), top + int((c["h"] - ah) / 2)),
+                      av.getchannel(1))
     return img
 
 
