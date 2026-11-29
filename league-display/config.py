@@ -93,4 +93,4 @@ AVATAR_PAGES = ["premier-league", "championship", "champions-league", "nba",
                 "college-basketball", "f1", "mlb"]
 # "middle" = sits on the row, just left of the last column (covers the middle number columns);
 # "side" = in a strip down the left edge (used where the tables are too narrow to cover).
-AVATAR_MODE = {"nba": "side"}                         # any page not listed uses "middle"
+AVATAR_MODE = {"nba": "side", "mlb": "side"}                         # any page not listed uses "middle"
