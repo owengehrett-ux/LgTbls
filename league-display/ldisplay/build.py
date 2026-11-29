@@ -161,7 +161,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             print_page(page)
             continue
-        img = render_page(page, size, config.FAVOURITES.get(cfg["id"], []))
+        av = config.AVATARS if cfg["id"] in config.AVATAR_PAGES else None
+        img = render_page(page, size, config.FAVOURITES.get(cfg["id"], []),
+                          avatars=av, seed=f"{now:%Y-%m-%d}/{cfg['id']}",
+                          avatar_mode=config.AVATAR_MODE.get(cfg["id"], "middle"))
         save_png(img, out / f"{cfg['id']}.png", bits=args.png_bits)
         manifest.append({"id": cfg["id"], "title": cfg["title"], "image": f"{cfg['id']}.png",
                          "stale": False})
