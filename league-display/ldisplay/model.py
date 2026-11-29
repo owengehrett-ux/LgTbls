@@ -35,6 +35,7 @@ class Block:
     rows: list[Row]
     title: str | None = None
     zones: list[Zone] = field(default_factory=list)
+    note: str = ""               # shown instead of rows when there is nothing to list
 
 
 @dataclass

@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 import config
-from . import provisional, sources
+from . import fixtures, provisional, sources
 from .model import Block, Page, Zone
 from .render import render_page, save_png
 
@@ -72,6 +72,19 @@ def build_page(cfg: dict, now: dt.datetime) -> Page:
     if kind == "f1":
         blocks, sub = sources.fetch_f1()
         return Page(cfg["id"], cfg["title"], "pair", blocks, sub, stamp)
+    n_recent = getattr(config, "RECENT_MATCHES", 3)
+    n_up = getattr(config, "UPCOMING_MATCHES", 3)
+    sub = f"Last {n_recent} and next {n_up} \u00b7 UK time"
+    if kind == "fixtures_football":
+        blocks = fixtures.football_blocks(config.FOOTBALL_TEAMS, config.FOOTBALL_COMPETITIONS,
+                                          now, now.tzinfo, n_recent, n_up)
+        return Page(cfg["id"], cfg["title"], "stack", blocks, sub, stamp)
+    if kind == "fixtures_espn":
+        blocks = fixtures.espn_team_blocks(config.US_TEAMS, now, now.tzinfo, n_recent, n_up)
+        return Page(cfg["id"], cfg["title"], "stack", blocks, sub, stamp)
+    if kind == "f1_calendar":
+        blocks, f1_sub = fixtures.f1_blocks(now, now.tzinfo)
+        return Page(cfg["id"], cfg["title"], "stack", blocks, f1_sub, stamp)
     raise ValueError(f"unknown page kind {kind!r}")
 
 

@@ -33,9 +33,23 @@ def _is_fav(name: str, favs: list[str]) -> bool:
     return any(f.lower() in n for f in favs)
 
 
+def column_needs(block: Block, size: int) -> list[float]:
+    """Width each column needs at this font size so no text is truncated."""
+    f_reg, f_semi, f_bold = font("Regular", size), font("SemiBold", size), font("Bold", size)
+    f_head = font("Regular", max(14, int(size * 0.62)))
+    pad = size * 0.35
+    out = []
+    for ci, c in enumerate(block.columns):
+        f = f_bold if c.bold else (f_semi if c.align == "left" else f_reg)
+        w = max([f.getlength(r.cells[ci]) for r in block.rows if ci < len(r.cells)]
+                + [f_head.getlength(c.header)])
+        out.append(w + pad * 2)
+    return out
+
+
 def draw_block(d: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
                block: Block, favs: list[str], max_font: int = 60,
-               row_h: float | None = None) -> None:
+               row_h: float | None = None, col_floor: list[float] | None = None) -> None:
     x0, y0, x1, y1 = box
     y = y0
     if block.title:
@@ -50,6 +64,12 @@ def draw_block(d: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
         row_h = (y1 - y) / (n + head_k)
     fs = int(min(row_h * 0.56, max_font))
 
+    if block.note and not block.rows:                  # nothing to list: say why
+        f_note = font("Regular", max(20, int(min(fs, 40))))
+        d.text((x0, y + row_h * 0.7), fit(block.note, f_note, x1 - x0), font=f_note,
+               fill=MID, anchor="lm")
+        return
+
     zone_w = 16 if block.zones else 0
     ix0 = x0 + (zone_w + 12 if zone_w else 0)
     avail = x1 - ix0
@@ -59,21 +79,19 @@ def draw_block(d: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
                 font("Regular", max(14, int(size * 0.62))))
 
     def needs_at(size):
-        f_reg, f_semi, f_bold, f_head = fonts_at(size)
-        pad = size * 0.35
-        out = []
-        for ci, c in enumerate(block.columns):
-            f = f_bold if c.bold else (f_semi if c.align == "left" else f_reg)
-            w = max([f.getlength(r.cells[ci]) for r in block.rows] + [f_head.getlength(c.header)])
-            out.append(w + pad * 2)
-        return out
+        return column_needs(block, size)
 
+    fs0 = fs
     # shrink the font until every column's widest text fits without truncation
     while fs > 14 and sum(needs_at(fs)) > avail:
         fs -= 1
     f_reg, f_semi, f_bold, f_head = fonts_at(fs)
     pad = fs * 0.35
     needs = needs_at(fs)
+    if col_floor and fs == fs0 and len(col_floor) == len(needs):
+        floored = [max(a, b) for a, b in zip(needs, col_floor)]
+        if sum(floored) <= avail:                 # line columns up with the other stacked tables
+            needs = floored
     spare = max(0.0, avail - sum(needs))
     total_w = sum(c.weight for c in block.columns)
     edges, cx = [], ix0
@@ -101,6 +119,8 @@ def draw_block(d: ImageDraw.ImageDraw, box: tuple[float, float, float, float],
         for z in block.zones:
             if row.pos is not None and z.start <= row.pos <= z.end:
                 d.rectangle((x0, top + 3, x0 + zone_w - 4, top + row_h - 3), fill=z.shade)
+        if row.extra.get("rule") and i > 0:             # divider: results above, fixtures below
+            d.line((x0, top, x1, top), fill=BLACK, width=4)
         ink = WHITE if fav else BLACK
         for c, (a, b), text in zip(block.columns, edges, row.cells):
             f = f_bold if c.bold else (f_semi if c.align == "left" else f_reg)
@@ -217,6 +237,32 @@ def render_page(page: Page, size: tuple[int, int], favs: list[str] | None = None
             order = [(i % rows) * cols + i // rows for i in range(n)]
         for b, idx in zip(page.blocks, order):
             draw_block(d, boxes[idx], b, favs, max_font=46)
+
+    elif page.layout == "stack":
+        # several small tables sharing one common row height so the text size is consistent
+        TH, MAX_RH = 72, 82
+        n = len(page.blocks)
+        rows_eff = [max(len(b.rows), 2 if b.note else 1) for b in page.blocks]
+        titled = [TH if b.title else 0 for b in page.blocks]
+        cx0, cy0, cx1, cy1 = content
+        if landscape:
+            boxes = _cells(content, n, 1)
+            rh = min((cy1 - cy0 - max(titled)) / (max(rows_eff) + 0.85), MAX_RH)
+        else:
+            avail = cy1 - cy0 - GUTTER_Y * (n - 1) - sum(titled)
+            rh = min(avail / sum(r + 0.85 for r in rows_eff), MAX_RH)
+            boxes, y = [], cy0
+            for r, t in zip(rows_eff, titled):
+                h = t + (r + 0.85) * rh
+                boxes.append((cx0, y, cx1, y + h))
+                y += h + GUTTER_Y
+        fs0 = int(min(rh * 0.56, 44))
+        shared = [b for b in page.blocks if b.rows]
+        floor = None
+        if shared and all(len(b.columns) == len(shared[0].columns) for b in shared):
+            floor = [max(col) for col in zip(*(column_needs(b, fs0) for b in shared))]
+        for b, box in zip(page.blocks, boxes):
+            draw_block(d, box, b, favs, max_font=44, row_h=rh, col_floor=floor)
 
     else:
         raise ValueError(f"unknown layout {page.layout}")

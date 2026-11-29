@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import random
 
-from . import sources
+from . import fixtures, sources
 from .model import Block, Column, Page, Row, Zone
 
 PL = ["Arsenal", "Man City", "Liverpool", "Aston Villa", "Spurs", "Chelsea", "Newcastle",
@@ -107,4 +107,62 @@ def demo_page(cfg: dict, now: dt.datetime) -> Page:
         return Page(cfg["id"], cfg["title"], "pair",
                     [Block(sources.DRIVER_COLUMNS, d_rows, title="Drivers"),
                      Block(sources.TEAM_COLUMNS, t_rows, title="Constructors")], sub, stamp)
+    if k in ("fixtures_football", "fixtures_espn", "f1_calendar"):
+        return _demo_fixtures(cfg, now, stamp)
     raise ValueError(k)
+
+
+def _m(now, days, comp, opp, venue, ms=None, ts=None, hour=15, state=None, clock=""):
+    when = (now + dt.timedelta(days=days)).replace(hour=hour, minute=0, second=0, microsecond=0)
+    past = ms is not None
+    return fixtures.Match(when, comp, opp, venue, state or ("post" if past else "pre"),
+                          past and state is None, ms, ts, None, clock)
+
+
+def _demo_fixtures(cfg, now, stamp):
+    import config
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo(config.TIMEZONE)
+    now = now.astimezone(tz)
+    if cfg["kind"] == "fixtures_football":
+        data = {
+            "Fulham": [_m(now, -18, "PL", "Everton", "A", 1, 1), _m(now, -11, "EFL Cup", "Wolves", "H", 2, 0),
+                       _m(now, -4, "PL", "Brentford", "H", 1, 0), _m(now, 3, "PL", "Spurs", "A", hour=17),
+                       _m(now, 8, "PL", "Leeds", "H"), _m(now, 15, "FA Cup", "Brighton", "A", hour=12)],
+            "Arsenal": [_m(now, -14, "UCL", "Inter", "H", 3, 1, hour=20), _m(now, -7, "PL", "Man City", "A", 1, 2),
+                        _m(now, -1, "PL", "Chelsea", "H", 2, 2), _m(now, 4, "UCL", "PSG", "A", hour=20),
+                        _m(now, 9, "PL", "Aston Villa", "H"), _m(now, 13, "EFL Cup", "Newcastle", "H", hour=20)],
+            "Liverpool": [_m(now, -16, "PL", "West Ham", "A", 3, 0), _m(now, -9, "UCL", "Real Madrid", "H", 1, 1, hour=20),
+                          _m(now, -2, "PL", "Man United", "H", 2, 1),
+                          _m(now, 0, "FA Cup", "Burnley", "H", 1, 0, hour=11, state="in", clock="58'"),
+                          _m(now, 6, "PL", "Everton", "A", hour=12), _m(now, 12, "UCL", "Benfica", "A", hour=20)],
+        }
+        blocks = [fixtures.team_block(t, ms, now, tz) for t, ms in data.items()]
+        return Page(cfg["id"], cfg["title"], "stack", blocks, "Last 3 and next 3 \u00b7 UK time", stamp)
+    if cfg["kind"] == "fixtures_espn":
+        data = {
+            "San Antonio Spurs": [_m(now, -5, "NBA", "Rockets", "A", 112, 104, hour=1),
+                                  _m(now, -3, "NBA", "Mavericks", "H", 98, 105, hour=2),
+                                  _m(now, -1, "NBA", "Suns", "H", 121, 110, hour=1),
+                                  _m(now, 1, "NBA", "Lakers", "A", hour=3), _m(now, 3, "NBA", "Nuggets", "H", hour=1),
+                                  _m(now, 5, "NBA", "Jazz", "A", hour=2)],
+            "Duke Blue Devils": [_m(now, -9, "NCAAM", "Kentucky", "N", 78, 75, hour=2),
+                                 _m(now, -6, "NCAAM", "Michigan State", "H", 81, 70, hour=0),
+                                 _m(now, -2, "NCAAM", "Arkansas", "H", 66, 72, hour=1),
+                                 _m(now, 2, "NCAAM", "Wake Forest", "A", hour=0), _m(now, 6, "NCAAM", "Virginia", "H", hour=2),
+                                 _m(now, 10, "NCAAM", "Louisville", "A", hour=19)],
+            "Seattle Mariners": [_m(now, -60, "MLB", "Astros", "A", 5, 3, hour=1),
+                                 _m(now, -59, "MLB", "Astros", "A", 2, 4, hour=1),
+                                 _m(now, -58, "MLB", "Astros", "A", 7, 1, hour=1)],
+        }
+        blocks = [fixtures.team_block(t, ms, now, tz) for t, ms in data.items()]
+        return Page(cfg["id"], cfg["title"], "stack", blocks, "Last 3 and next 3 \u00b7 UK time", stamp)
+    # F1
+    res = [("M. Verstappen", "Red Bull", 25), ("L. Norris", "McLaren", 18), ("O. Piastri", "McLaren", 15),
+           ("C. Leclerc", "Ferrari", 12), ("G. Russell", "Mercedes", 10), ("L. Hamilton", "Ferrari", 8),
+           ("K. Antonelli", "Mercedes", 6), ("F. Alonso", "Aston Martin", 4), ("A. Albon", "Williams", 2),
+           ("C. Sainz", "Williams", 1)]
+    rows = [fixtures.Row([str(i), n, t, str(p)], n, i) for i, (n, t, p) in enumerate(res, 1)]
+    last = fixtures.Block(fixtures.RACE_COLUMNS, rows, title="Last race \u00b7 Abu Dhabi GP")
+    cal = fixtures.calendar_block([], tz)
+    return Page(cfg["id"], cfg["title"], "stack", [last, cal], "2026 \u00b7 round 24", stamp)

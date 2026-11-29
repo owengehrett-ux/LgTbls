@@ -33,6 +33,8 @@ def _get_json(url: str, headers: dict | None = None, params: dict | None = None,
         try:
             r = requests.get(url, headers={**UA, **(headers or {})}, params=params,
                              timeout=TIMEOUT)
+            if r.status_code == 404:
+                raise SourceError(f"{url}: 404 not found")
             if r.status_code == 429:               # rate limited: back off and retry
                 time.sleep(8 * (attempt + 1))
                 continue
