@@ -217,8 +217,35 @@ def fetch_football_events(competitions: list[tuple[str, str]], now: dt.datetime,
 
 def football_blocks(teams: list[str], competitions: list[tuple[str, str]], now: dt.datetime,
                     tz: dt.tzinfo, n_recent: int = 3, n_up: int = 3) -> list[Block]:
-    events = fetch_football_events(competitions, now)
-    return build_football_blocks(teams, events, now, tz, n_recent, n_up)
+    """ESPN's soccer scoreboard rejects date ranges (HTTP 400), so use each team's schedule
+    feed, asked once per competition. A team that isn't in a competition just yields an error
+    for it, which is skipped."""
+    home_slug = competitions[0][0]
+    blocks, errors, ok = [], [], 0
+    for name in teams:
+        try:
+            team = resolve_team(f"soccer/{home_slug}", name)
+        except SourceError as exc:
+            print(f"warn   fixtures: {exc}")
+            blocks.append(Block(FIXTURE_COLUMNS, [], title=name, note=str(exc)))
+            continue
+        ms, got = [], 0
+        for slug, label in competitions:
+            try:
+                data = _get_json(f"{ESPN_SITE}/soccer/{slug}/teams/{team['id']}/schedule")
+            except SourceError as exc:
+                errors.append(f"{name} {slug}: {exc}")
+                continue
+            got += 1
+            ms += parse_schedule(data, str(team["id"]), label)
+        ok += bool(got)
+        shown = team.get("shortDisplayName") or team.get("displayName") or name
+        blocks.append(team_block(name, ms, now, tz, n_recent, n_up))
+    for e in errors[:12]:
+        print(f"warn   fixtures: {e}")
+    if not ok:
+        raise SourceError("ESPN: no football team schedule could be fetched")
+    return blocks
 
 
 def build_football_blocks(teams, events, now, tz, n_recent=3, n_up=3) -> list[Block]:
@@ -240,7 +267,11 @@ def resolve_team(sport: str, name: str, team_id: str | None = None) -> dict:
     params = {"limit": 1000}
     if "college" in sport:
         params["groups"] = 50                          # NCAA Division I
-    data = _get_json(f"{ESPN_SITE}/{sport}/teams", params=params)
+    try:
+        data = _get_json(f"{ESPN_SITE}/{sport}/teams", params=params)
+    except SourceError:                               # some feeds reject limit=
+        params.pop("limit")
+        data = _get_json(f"{ESPN_SITE}/{sport}/teams", params=params)
     teams = [t.get("team", t) for sp in data.get("sports", []) for lg in sp.get("leagues", [])
              for t in lg.get("teams", [])]
     want = set(canon(name).split())
