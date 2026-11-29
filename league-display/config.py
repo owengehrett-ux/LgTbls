@@ -47,7 +47,7 @@ UPCOMING_MATCHES = 3
 PAGES = [
     dict(
         id="premier-league", kind="football", code="PL", title="Premier League", live=True,
-        espn_league="eng.1", provisional=True,
+        espn_league="eng.1", provisional=False, mark_live=True,   # the official feed already counts live matches
         months=FOOTBALL_MONTHS,
         # (start, end, label, shade). Edit if the number of European places changes
         # (e.g. add a 5th Champions League place).
