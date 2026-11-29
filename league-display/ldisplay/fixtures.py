@@ -182,20 +182,33 @@ def team_block(title: str, matches: list[Match], now: dt.datetime, tz: dt.tzinfo
 # Football: one ESPN scoreboard request per competition
 # --------------------------------------------------------------------------
 def fetch_football_events(competitions: list[tuple[str, str]], now: dt.datetime,
-                          past_days: int = 50, future_days: int = 75
+                          past_days: int = 50, future_days: int = 75, chunk_days: int = 21
                           ) -> list[tuple[str, dict]]:
-    dates = f"{now - dt.timedelta(days=past_days):%Y%m%d}-{now + dt.timedelta(days=future_days):%Y%m%d}"
+    """One small date-window request at a time (ESPN answers 400 to wide ranges / limit=)."""
+    start = (now - dt.timedelta(days=past_days)).date()
+    end = (now + dt.timedelta(days=future_days)).date()
+    windows, d = [], start
+    while d <= end:
+        e = min(d + dt.timedelta(days=chunk_days - 1), end)
+        windows.append(f"{d:%Y%m%d}-{e:%Y%m%d}")
+        d = e + dt.timedelta(days=1)
     out, ok, errors = [], 0, []
     for slug, label in competitions:
-        try:
-            data = _get_json(f"{ESPN_SITE}/soccer/{slug}/scoreboard",
-                             params={"dates": dates, "limit": 1000})
-        except SourceError as exc:
-            errors.append(f"{slug}: {exc}")
-            continue
-        ok += 1
-        out += [(label, ev) for ev in data.get("events") or []]
-    for e in errors:
+        seen, good = set(), 0
+        for w in windows:
+            try:
+                data = _get_json(f"{ESPN_SITE}/soccer/{slug}/scoreboard", params={"dates": w})
+            except SourceError as exc:
+                errors.append(f"{slug} {w}: {exc}")
+                continue
+            good += 1
+            for ev in data.get("events") or []:
+                if ev.get("id") in seen and ev.get("id") is not None:
+                    continue
+                seen.add(ev.get("id"))
+                out.append((label, ev))
+        ok += bool(good)
+    for e in errors[:12]:
         print(f"warn   fixtures: {e}")
     if not ok:
         raise SourceError("ESPN: no competition feed could be fetched")
