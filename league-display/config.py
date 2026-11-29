@@ -84,3 +84,13 @@ PAGES = [
     dict(id="my-us-teams", kind="fixtures_espn", title="Your US Teams"),
     dict(id="f1-calendar", kind="f1_calendar", title="F1 Results & Calendar"),
 ]
+
+
+# Little avatars of the kids, placed beside a random row on the standings pages.
+# The placement is reshuffled once a day (same all day, so it doesn't jump on every refresh).
+AVATARS = ["ethan", "grace", "asher"]                 # files in ldisplay/assets/avatars/
+AVATAR_PAGES = ["premier-league", "championship", "champions-league", "nba",
+                "college-basketball", "f1", "mlb"]
+# "middle" = sits on the row, just left of the last column (covers the middle number columns);
+# "side" = in a strip down the left edge (used where the tables are too narrow to cover).
+AVATAR_MODE = {"nba": "side"}                         # any page not listed uses "middle"
