@@ -231,13 +231,16 @@ def football_blocks(teams: list[str], competitions: list[tuple[str, str]], now: 
             continue
         ms, got = [], 0
         for slug, label in competitions:
-            try:
-                data = _get_json(f"{ESPN_SITE}/soccer/{slug}/teams/{team['id']}/schedule")
-            except SourceError as exc:
-                errors.append(f"{name} {slug}: {exc}")
-                continue
-            got += 1
-            ms += parse_schedule(data, str(team["id"]), label)
+            # default feed = results so far; fixture=true = matches still to play
+            for extra in (None, {"fixture": "true"}):
+                try:
+                    data = _get_json(f"{ESPN_SITE}/soccer/{slug}/teams/{team['id']}/schedule",
+                                     params=extra)
+                except SourceError as exc:
+                    errors.append(f"{name} {slug}{' fixtures' if extra else ''}: {exc}")
+                    continue
+                got += 1
+                ms += parse_schedule(data, str(team["id"]), label)
         ok += bool(got)
         shown = team.get("shortDisplayName") or team.get("displayName") or name
         blocks.append(team_block(name, ms, now, tz, n_recent, n_up))
