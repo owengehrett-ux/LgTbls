@@ -54,3 +54,10 @@ jobs:
           path: league-display/site
       - id: deploy
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Wait before retrying
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - name: Retry deploy
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
