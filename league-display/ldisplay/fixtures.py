@@ -220,14 +220,20 @@ def football_blocks(teams: list[str], competitions: list[tuple[str, str]], now: 
     """ESPN's soccer scoreboard rejects date ranges (HTTP 400), so use each team's schedule
     feed, asked once per competition. A team that isn't in a competition just yields an error
     for it, which is skipped."""
-    home_slug = competitions[0][0]
+    # a club may be in the Premier League or (after relegation/promotion) the Championship
+    home_slugs = [slug for slug, _ in competitions if slug in ("eng.1", "eng.2")] or [competitions[0][0]]
     blocks, errors, ok = [], [], 0
     for name in teams:
-        try:
-            team = resolve_team(f"soccer/{home_slug}", name)
-        except SourceError as exc:
-            print(f"warn   fixtures: {exc}")
-            blocks.append(Block(FIXTURE_COLUMNS, [], title=name, note=str(exc)))
+        team, last_exc = None, None
+        for home_slug in home_slugs:
+            try:
+                team = resolve_team(f"soccer/{home_slug}", name)
+                break
+            except SourceError as exc:
+                last_exc = exc
+        if team is None:
+            print(f"warn   fixtures: {last_exc}")
+            blocks.append(Block(FIXTURE_COLUMNS, [], title=name, note=str(last_exc)))
             continue
         ms, got = [], 0
         for slug, label in competitions:
