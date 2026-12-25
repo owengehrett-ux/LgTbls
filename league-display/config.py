@@ -13,12 +13,13 @@ TIMEZONE = "Europe/London"
 # Teams to highlight (inverted row). Case-insensitive substring match against the
 # team name as displayed. Keys are page ids below. Example: {"premier-league": ["Arsenal"]}
 FAVOURITES: dict[str, list[str]] = {
-    "premier-league": ["Fulham", "Arsenal", "Liverpool"],
+    "premier-league": ["Fulham", "Arsenal", "Liverpool", "Wolverhampton", "Nottingham"],
     "championship": [],
     "champions-league": ["Arsenal", "Liverpool"],
     "nba": ["Spurs"],
     "mlb": ["Mariners"],
     "college-basketball": ["Duke"],
+    "nfl": ["Seahawks"],
 }
 
 # Months (1-12) in which each page is shown. None = always. Pages outside their
@@ -40,6 +41,7 @@ US_TEAMS = [
     dict(name="San Antonio Spurs", sport="basketball/nba", label="NBA"),
     dict(name="Duke Blue Devils", sport="basketball/mens-college-basketball", label="NCAAM"),
     dict(name="Seattle Mariners", sport="baseball/mlb", label="MLB"),
+    dict(name="Seattle Seahawks", sport="football/nfl", label="NFL"),
 ]
 RECENT_MATCHES = 3
 UPCOMING_MATCHES = 3
@@ -68,6 +70,10 @@ PAGES = [
         months=(10, 11, 12, 1, 2, 3, 4, 5, 6),
     ),
     dict(
+        id="nfl", kind="espn_divisions", sport="football/nfl", title="NFL",
+        months=(9, 10, 11, 12, 1, 2),
+    ),
+    dict(
         id="college-basketball", kind="espn_rankings", sport="basketball/mens-college-basketball",
         title="College Basketball Top 25", months=(11, 12, 1, 2, 3),
     ),
@@ -81,6 +87,8 @@ PAGES = [
     ),
     # --- results & fixtures pages (always shown) ---
     dict(id="my-football", kind="fixtures_football", title="Your Football Teams"),
+    dict(id="my-football-2", kind="fixtures_football", title="More Football Teams",
+         teams=["Wolverhampton", "Nottingham Forest"]),
     dict(id="my-us-teams", kind="fixtures_espn", title="Your US Teams"),
     dict(id="f1-calendar", kind="f1_calendar", title="F1 Results & Calendar"),
 ]
@@ -89,8 +97,8 @@ PAGES = [
 # Little avatars of the kids, placed beside a random row on the standings pages.
 # The placement is reshuffled once a day (same all day, so it doesn't jump on every refresh).
 AVATARS = ["ethan", "grace", "asher"]                 # files in ldisplay/assets/avatars/
-AVATAR_PAGES = ["premier-league", "championship", "champions-league", "nba",
+AVATAR_PAGES = ["premier-league", "championship", "champions-league", "nba", "nfl",
                 "college-basketball", "f1", "mlb"]
 # "middle" = sits on the row, just left of the last column (covers the middle number columns);
 # "side" = in a strip down the left edge (used where the tables are too narrow to cover).
-AVATAR_MODE = {"nba": "side", "mlb": "side"}                         # any page not listed uses "middle"
+AVATAR_MODE = {"nba": "side", "nfl": "side", "mlb": "side"}                         # any page not listed uses "middle"
