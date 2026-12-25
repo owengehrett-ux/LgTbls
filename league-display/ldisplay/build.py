@@ -78,7 +78,7 @@ def build_page(cfg: dict, now: dt.datetime) -> Page:
     n_up = getattr(config, "UPCOMING_MATCHES", 3)
     sub = f"Last {n_recent} and next {n_up} \u00b7 UK time"
     if kind == "fixtures_football":
-        blocks = fixtures.football_blocks(config.FOOTBALL_TEAMS, config.FOOTBALL_COMPETITIONS,
+        blocks = fixtures.football_blocks(cfg.get("teams") or config.FOOTBALL_TEAMS, config.FOOTBALL_COMPETITIONS,
                                           now, now.tzinfo, n_recent, n_up)
         return Page(cfg["id"], cfg["title"], "stack", blocks, sub, stamp)
     if kind == "fixtures_espn":

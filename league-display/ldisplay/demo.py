@@ -80,6 +80,8 @@ def demo_page(cfg: dict, now: dt.datetime) -> Page:
         return pg
 
     if k == "espn_divisions":
+        if cfg["sport"].startswith("football/"):
+            return _demo_nfl(cfg, rnd, sub, stamp)
         blocks = []
         for title, teams in NBA.items():
             wins = sorted((rnd.randint(4, 16) for _ in teams), reverse=True)
@@ -137,6 +139,13 @@ def _demo_fixtures(cfg, now, stamp):
                           _m(now, 0, "FA Cup", "Burnley", "H", 1, 0, hour=11, state="in", clock="58'"),
                           _m(now, 6, "PL", "Everton", "A", hour=12), _m(now, 12, "UCL", "Benfica", "A", hour=20)],
         }
+        if cfg.get("teams"):
+            data = {"Wolverhampton": [_m(now, -10, "PL", "Burnley", "H", 1, 2), _m(now, -6, "EFL Cup", "Brentford", "A", 0, 0),
+                                      _m(now, -2, "PL", "Everton", "A", 0, 1), _m(now, 2, "PL", "Spurs", "H", hour=20),
+                                      _m(now, 7, "PL", "Leeds", "A"), _m(now, 12, "FA Cup", "Villa", "H", hour=12)],
+                    "Nottingham Forest": [_m(now, -9, "PL", "Fulham", "A", 1, 1), _m(now, -5, "PL", "Chelsea", "H", 2, 0),
+                                          _m(now, -1, "UEL", "Roma", "A", 1, 1, hour=20), _m(now, 3, "PL", "Palace", "H"),
+                                          _m(now, 8, "PL", "Newcastle", "A", hour=17), _m(now, 11, "UEL", "Ajax", "H", hour=20)]}
         blocks = [fixtures.team_block(t, ms, now, tz) for t, ms in data.items()]
         return Page(cfg["id"], cfg["title"], "stack", blocks, "Last 3 and next 3 \u00b7 UK time", stamp)
     if cfg["kind"] == "fixtures_espn":
@@ -151,6 +160,11 @@ def _demo_fixtures(cfg, now, stamp):
                                  _m(now, -2, "NCAAM", "Arkansas", "H", 66, 72, hour=1),
                                  _m(now, 2, "NCAAM", "Wake Forest", "A", hour=0), _m(now, 6, "NCAAM", "Virginia", "H", hour=2),
                                  _m(now, 10, "NCAAM", "Louisville", "A", hour=19)],
+            "Seattle Seahawks": [_m(now, -15, "NFL", "49ers", "A", 20, 17, hour=21),
+                                 _m(now, -8, "NFL", "Rams", "H", 27, 24, hour=21),
+                                 _m(now, -1, "NFL", "Cardinals", "H", 13, 20, hour=1),
+                                 _m(now, 6, "NFL", "Packers", "A", hour=18), _m(now, 13, "NFL", "Jets", "H", hour=21),
+                                 _m(now, 20, "NFL", "Panthers", "A", hour=18)],
             "Seattle Mariners": [_m(now, -60, "MLB", "Astros", "A", 5, 3, hour=1),
                                  _m(now, -59, "MLB", "Astros", "A", 2, 4, hour=1),
                                  _m(now, -58, "MLB", "Astros", "A", 7, 1, hour=1)],
@@ -166,3 +180,27 @@ def _demo_fixtures(cfg, now, stamp):
     last = fixtures.Block(fixtures.RACE_COLUMNS, rows, title="Last race \u00b7 Abu Dhabi GP")
     cal = fixtures.calendar_block([], tz)
     return Page(cfg["id"], cfg["title"], "stack", [last, cal], "2026 \u00b7 round 24", stamp)
+
+
+NFL_DIVS = {
+    "AFC \u00b7 East": ["Bills", "Dolphins", "Patriots", "Jets"],
+    "AFC \u00b7 North": ["Ravens", "Steelers", "Bengals", "Browns"],
+    "AFC \u00b7 South": ["Texans", "Colts", "Jaguars", "Titans"],
+    "AFC \u00b7 West": ["Chiefs", "Chargers", "Broncos", "Raiders"],
+    "NFC \u00b7 East": ["Eagles", "Cowboys", "Commanders", "Giants"],
+    "NFC \u00b7 North": ["Lions", "Packers", "Vikings", "Bears"],
+    "NFC \u00b7 South": ["Buccaneers", "Falcons", "Saints", "Panthers"],
+    "NFC \u00b7 West": ["Seahawks", "Rams", "49ers", "Cardinals"],
+}
+
+
+def _demo_nfl(cfg, rnd, sub, stamp):
+    blocks = []
+    for title, teams in NFL_DIVS.items():
+        wins = sorted((rnd.randint(2, 13) for _ in teams), reverse=True)
+        rows = []
+        for i, (t, w) in enumerate(zip(teams, wins)):
+            l = 15 - w
+            rows.append(Row([t, str(w), str(l), "0", f".{int(w / 15 * 1000):03d}", f"{(w - l) * 12:+d}"], t, i + 1))
+        blocks.append(Block(sources.NFL_COLUMNS, rows, title=title))
+    return Page(cfg["id"], cfg["title"], "grid", blocks, sub, stamp)

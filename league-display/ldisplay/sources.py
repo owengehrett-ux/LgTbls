@@ -114,10 +114,16 @@ DIVISION_COLUMNS = [
 ]
 
 
+NFL_COLUMNS = [
+    Column("Team", 0.36, "left"), Column("W", 0.12), Column("L", 0.12),
+    Column("T", 0.10), Column("Pct", 0.16), Column("Diff", 0.14),
+]
+
+
 def fetch_espn_divisions(sport: str) -> tuple[list[Block], str]:
     data = _get_json(ESPN_STANDINGS.format(sport=sport),
                      params={"level": 3, "sort": "winpercent:desc"})
-    return parse_espn_divisions(data)
+    return parse_espn_divisions(data, nfl=sport.startswith("football/"))
 
 
 def _stat(entry: dict, name: str, default: str = "-") -> str:
@@ -156,21 +162,42 @@ def _division_title(parents: tuple[str, ...], name: str) -> str:
     return f"{conf} \u00b7 {short}" if conf else short
 
 
-def parse_espn_divisions(data: dict) -> tuple[list[Block], str]:
+def _first_stat(entry: dict, names: tuple[str, ...], default: str = "-") -> str:
+    for n in names:
+        v = _stat(entry, n, "")
+        if v not in ("", None):
+            return v
+    return default
+
+
+def _diff_value(entry: dict) -> float:
+    return max((_stat_value(entry, n) for n in ("pointDifferential", "differential")), key=abs,
+               default=0.0)
+
+
+def parse_espn_divisions(data: dict, nfl: bool = False) -> tuple[list[Block], str]:
     blocks: list[Block] = []
     for parents, node in _walk(data):
         entries = node["standings"]["entries"]
-        entries = sorted(entries, key=lambda e: (-_stat_value(e, "winPercent"),
-                                                 -_stat_value(e, "wins")))
+        if nfl:                                   # ties count half; points difference breaks ties
+            entries = sorted(entries, key=lambda e: (-_stat_value(e, "winPercent"),
+                                                     -_diff_value(e)))
+        else:
+            entries = sorted(entries, key=lambda e: (-_stat_value(e, "winPercent"),
+                                                     -_stat_value(e, "wins")))
         rows = []
         for i, e in enumerate(entries, 1):
             t = e.get("team", {})
             name = t.get("shortDisplayName") or t.get("displayName") or "?"
-            rows.append(Row(
-                cells=[name, _stat(e, "wins", "0"), _stat(e, "losses", "0"),
-                       _stat(e, "winPercent"), _stat(e, "gamesBehind")],
-                name=name, pos=i))
-        blocks.append(Block(columns=DIVISION_COLUMNS, rows=rows,
+            if nfl:
+                cells = [name, _stat(e, "wins", "0"), _stat(e, "losses", "0"),
+                         _stat(e, "ties", "0"), _stat(e, "winPercent"),
+                         _first_stat(e, ("pointDifferential", "differential"))]
+            else:
+                cells = [name, _stat(e, "wins", "0"), _stat(e, "losses", "0"),
+                         _stat(e, "winPercent"), _stat(e, "gamesBehind")]
+            rows.append(Row(cells=cells, name=name, pos=i))
+        blocks.append(Block(columns=NFL_COLUMNS if nfl else DIVISION_COLUMNS, rows=rows,
                             title=_division_title(parents, node.get("name", ""))))
     if not blocks:
         raise SourceError("ESPN: no division standings found (API shape may have changed)")
