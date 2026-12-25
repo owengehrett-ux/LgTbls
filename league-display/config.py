@@ -14,7 +14,7 @@ TIMEZONE = "Europe/London"
 # team name as displayed. Keys are page ids below. Example: {"premier-league": ["Arsenal"]}
 FAVOURITES: dict[str, list[str]] = {
     "premier-league": ["Fulham", "Arsenal", "Liverpool", "Wolverhampton", "Nottingham"],
-    "championship": [],
+    "championship": ["Wolverhampton"],
     "champions-league": ["Arsenal", "Liverpool"],
     "nba": ["Spurs"],
     "mlb": ["Mariners"],
@@ -31,9 +31,9 @@ FOOTBALL_MONTHS = (8, 9, 10, 11, 12, 1, 2, 3, 4, 5)
 # "Man City", "Spurs", "Fulham". Add or remove names freely.
 FOOTBALL_TEAMS = ["Fulham", "Arsenal", "Liverpool"]
 # (ESPN competition code, tag shown on the page). Cups and Europe included.
-# If you add a Championship club, add ("eng.2", "EFL") as well.
+# If you add a Championship club, add ("eng.2", "Champ") as well.
 FOOTBALL_COMPETITIONS = [
-    ("eng.1", "PL"), ("eng.fa", "FA Cup"), ("eng.league_cup", "EFL Cup"),
+    ("eng.1", "PL"), ("eng.2", "Champ"), ("eng.fa", "FA Cup"), ("eng.league_cup", "EFL Cup"),
     ("uefa.champions", "UCL"), ("uefa.europa", "UEL"), ("uefa.europa.conf", "UECL"),
 ]
 # US teams: ESPN sport path + team name (found automatically).
